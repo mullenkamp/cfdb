@@ -36,9 +36,18 @@ class CfdbBackendArray(BackendArray):
         )
 
     def _raw_indexing_method(self, key):
+        # cfdb reads contiguous ranges and keeps the axis of an integer key. So read each slice's
+        # range without its step, then apply the step, and drop each integer key's axis, in numpy.
+        cf_key = tuple(slice(k.start, k.stop) if isinstance(k, slice) else k for k in key)
+        np_key = tuple(slice(None, None, k.step) if isinstance(k, slice) else 0 for k in key)
         with self.lock:
-            view = self._var[key]
-            return np.asarray(view.data)
+            view = self._var[cf_key]
+            arr = np.asarray(view.data)[np_key]
+        if arr.base is not None and arr.size != arr.base.size:
+            # Only a step makes the result smaller than the range read, and it is a view that pins that range:
+            # copy it, so the range is freed.
+            arr = arr.copy()
+        return arr
 
 
 class CfdbDataStore:

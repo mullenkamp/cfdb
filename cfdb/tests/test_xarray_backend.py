@@ -86,6 +86,47 @@ def test_lazy_loading(grid_file):
     ds.close()
 
 
+@pytest.mark.parametrize(
+    'isel',
+    [
+        {'latitude': slice(0, 20, 3)},
+        {'longitude': slice(None, None, 4), 'time': slice(1, 9, 2)},
+        {'latitude': slice(None, None, -2)},
+        {'time': 0},
+        {'latitude': 3, 'time': 2},
+        {'latitude': slice(0, 10), 'time': 0},
+        {'latitude': slice(3, 4), 'time': 0},
+    ],
+)
+def test_isel_matches_numpy(grid_file, isel):
+    """Stepped slices (silently ignored before 0.12.2) and integer keys (kept their axis) match numpy."""
+    fp, lat_data, lon_data, time_data, data = grid_file
+    ds = xr.open_dataset(fp, engine=CfdbBackendEntrypoint)
+    sub = ds['temperature'].isel(isel)
+    axes = ('latitude', 'longitude', 'time')
+    expected = data[tuple(isel.get(ax, slice(None)) for ax in axes)]
+    assert sub.shape == expected.shape
+    np.testing.assert_array_equal(sub.values, expected)
+    np.testing.assert_array_equal(sub.load().values, expected)
+    ds.close()
+
+
+def test_thin_matches_numpy(grid_file):
+    fp, lat_data, lon_data, time_data, data = grid_file
+    ds = xr.open_dataset(fp, engine=CfdbBackendEntrypoint)
+    np.testing.assert_array_equal(ds['temperature'].thin(longitude=4).values, data[:, ::4, :])
+    ds.close()
+
+
+def test_stepped_isel_does_not_keep_the_range_read(grid_file):
+    """The backend reads the whole contiguous range, then steps; the result must not be a view that pins it."""
+    fp, *_ = grid_file
+    ds = xr.open_dataset(fp, engine=CfdbBackendEntrypoint)
+    values = ds['temperature'].isel(longitude=slice(None, None, 4)).values
+    assert values.base is None or values.base.nbytes == values.nbytes
+    ds.close()
+
+
 def test_global_attrs(grid_file):
     fp, *_ = grid_file
 

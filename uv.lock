@@ -3434,15 +3434,15 @@ wheels = [
 
 [[package]]
 name = "s3func"
-version = "0.10.0"
+version = "0.11.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "orjson" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f8/4f/891d570a94f90e7aeb13e554d0e11fd846a1f3ae198a989ffa3db7adf484/s3func-0.10.0.tar.gz", hash = "sha256:995c761e00096da5c28314af797b0081b25b0fa5c607bc0c1850e89b218e0099", size = 82889, upload-time = "2026-11-23T01:04:09.05Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/52/a8/cafd1c2d8d9ef81d3013cf9a6b16558d57e4bf454daa264091654e153eef/s3func-0.11.0.tar.gz", hash = "sha256:9de328ddfd65ef2cf3c3e30ab67afcace726ed344fec59fc6ea5a3e84140aef7", size = 88876, upload-time = "2026-12-07T01:12:25.29Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/7b/f5/232243cab934a163937a592c17631697c4acc99907178485f21efa9f0f15/s3func-0.10.0-py3-none-any.whl", hash = "sha256:49c05570fb2951f6c655fcf5eba655c45c1861fe69fb9f9adae80a8ee0d43bc2", size = 95278, upload-time = "2026-11-23T01:04:07.574Z" },
+    { url = "https://files.pythonhosted.org/packages/8f/fb/cb85b87c9b6b3c8c01f5d2d7c096d6258f36a1e39021956e6c6ba55b9ce0/s3func-0.11.0-py3-none-any.whl", hash = "sha256:3a919313eec137b0348b29f57e9dbe3157d708459d7fbc053522668160891670", size = 102663, upload-time = "2026-12-07T01:12:24.065Z" },
 ]
 
 [[package]]

@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.12.2 (2026-12-08)
+
+### Fixed
+
+- **Slice bounds may be numpy integers.** `v[np.int64(10):np.int64(20)]` used to return the whole axis: a bound
+  that was not a Python `int` was read as "no bound". Because bounds from `np.searchsorted`, `np.flatnonzero` and
+  `argmax` are numpy integers, a windowed read silently read everything, and a remote read downloaded the whole
+  axis. Any integer type now works on `[]`, `set`, `select`, `select_loc`, `.loc`, views, and `get_chunk`. That
+  includes 0-d integer arrays. A write with numpy bounds usually raised a shape error, but one whose data fitted
+  the wider range wrote there: `v[np.int64(3):7] = data` with 7 values wrote cells 0–6.
+- **The xarray backend applies slice steps and drops the axis of an integer key.** `isel(x=slice(0, 40, 2))` and
+  `thin()` used to return every value. A scalar `isel(time=0)` returned an extra axis of length 1. The
+  result's shape then disagreed with its dimensions, and later operations raised `ValueError`. Both now match numpy. A
+  stepped result is a copy, so it does not keep the whole range read in memory.
+
+### Changed
+
+- **A slice bound or index that is not an integer raises `TypeError`.** The message names the axis and the value.
+  A float or string bound used to be read as "no bound": `v[2.0:5]` returned the whole axis, and
+  `v[2.0:5] = data` wrote cells 0–4. Booleans (`True`, `np.True_`) also raise: numpy treats a scalar boolean as a
+  mask.
+- **A slice step other than 1 raises `NotImplementedError`.** The step used to be dropped silently: `v[::2]`
+  returned every value, and `v.loc[a:b:2] = data` wrote every cell in the range. cfdb reads contiguous ranges only.
+
 ## 0.12.1 (2026-11-27)
 
 ### Fixed

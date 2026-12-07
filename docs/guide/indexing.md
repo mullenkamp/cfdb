@@ -50,6 +50,17 @@ IndexError: index 40 is out of bounds for axis 0 with size 40
 Traceback (most recent call last):
     ...
 ValueError: The start and stop for the slice is the same, which will produce 0 output.
+>>> import numpy as np
+>>> temp[np.int64(10):np.int64(20)].shape   # numpy integers work as bounds, e.g. from np.searchsorted
+(10, 100)
+>>> temp[::2]                      # a step other than 1
+Traceback (most recent call last):
+    ...
+NotImplementedError: slice step 2 for axis 0 is not supported; only a step of 1 is.
+>>> temp[2.0:5]                    # a bound that is not an integer
+Traceback (most recent call last):
+    ...
+TypeError: slice start for axis 0 must be an integer or None, got 2.0 (float). Use .loc for label-based selection.
 >>> ds.close()
 ```
 
@@ -57,6 +68,11 @@ Out-of-range integer indexes raise `IndexError`; slices clamp to the variable ex
 exactly like numpy arrays. Selections that would be empty (fully out-of-range or
 descending slices) raise a `ValueError` — cfdb has no zero-size selections. A `.loc`
 scalar label beyond the coordinate's last value also raises `IndexError`.
+
+Indexes and slice bounds may be numpy integers as well as Python ints. Anything else
+(a float, a string, or a boolean) raises `TypeError`. A slice step other than 1 raises
+`NotImplementedError` because cfdb reads contiguous ranges only. Stepped `.loc` and `select_loc`
+selections raise it too.
 
 !!! note
     Advanced indexing (fancy indexing with arrays or boolean masks) is currently not supported.

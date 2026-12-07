@@ -62,6 +62,18 @@ values = subset.values  # data read here
 ds.close()
 ```
 
+Integer and stepped selections return what numpy would (an empty selection raises, as everywhere in
+cfdb). A stepped slice reads the contiguous range it spans and then takes every nth value:
+
+```python
+>>> ds = xr.open_dataset("my_data.cfdb", engine="cfdb")
+>>> ds["temperature"].isel(latitude=slice(0, 10), time=0).values.shape
+(10, 200)
+>>> ds["temperature"].isel(longitude=slice(0, 200, 50)).values.shape
+(100, 4, 20)
+>>> ds.close()
+```
+
 ## Chunk Information
 
 Each variable's encoding includes `preferred_chunks`, which reflects the cfdb storage chunk shape:

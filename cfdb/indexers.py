@@ -5,6 +5,8 @@ Created on Tue Nov 14 13:21:10 2023
 
 @author: mike
 """
+import operator
+
 import numpy as np
 import rechunkit
 
@@ -78,7 +80,8 @@ def loc_index_slice(slice_obj, coord_data):
         if start_idx >= stop_idx:
             raise ValueError(f'start index at {start_idx} is equal to or greater than the stop index at {stop_idx}.')
 
-    return slice(start_idx, stop_idx)
+    # The step is passed on (not dropped) so the positional layer refuses a step it cannot honour.
+    return slice(start_idx, stop_idx, slice_obj.step)
 
 
 # def loc_index_array(values, dim_data):
@@ -162,10 +165,46 @@ def loc_index_combo_all(key, coords):
 #     if isinstance(key, int):
 
 
+def _as_index(value, pos, what):
+    """
+    Return value as a plain int. Any integer type is accepted (numpy integers and 0-d integer arrays
+    included, as numpy accepts them); booleans and everything else raise TypeError. A plain int returns
+    at once: this runs on every selection.
+    """
+    if type(value) is int:
+        return value
+
+    if isinstance(value, (bool, np.bool_)) or (isinstance(value, np.ndarray) and value.dtype.kind == 'b'):
+        raise TypeError(f'{what} for axis {pos} must be an integer, got the boolean {value!r}.')
+
+    try:
+        return operator.index(value)
+    except TypeError:
+        pass
+
+    msg = f'{what} for axis {pos} must be an integer or None, got {value!r} ({type(value).__name__}).'
+    if isinstance(value, (list, tuple, np.ndarray)) or value is Ellipsis:
+        msg += ' Advanced indexing (lists, arrays, Ellipsis) is not supported.'
+    elif what != 'slice step':
+        msg += ' Use .loc for label-based selection.'
+
+    raise TypeError(msg)
+
+
+def _check_step(step, pos):
+    """
+    cfdb reads contiguous ranges only: a step other than None or 1 raises rather than being dropped.
+    """
+    if step is not None and _as_index(step, pos, 'slice step') != 1:
+        raise NotImplementedError(f'slice step {step!r} for axis {pos} is not supported; only a step of 1 is.')
+
+
 def _normalize_user_key_one(key, shape, pos):
     """
     Numpy-semantics normalization of one RAW user key component against the
-    object's shape: negative ints/slice-bounds wrap, out-of-range ints raise
+    object's shape: integer bounds and keys of any integer type become plain ints,
+    anything else raises TypeError, a step other than 1 raises NotImplementedError,
+    negative ints/slice-bounds wrap, out-of-range ints raise
     IndexError, slice bounds clamp into [0, dim], descending ranges clamp to
     empty (the downstream no-empty-selection ValueError then fires loudly).
     """
@@ -173,30 +212,39 @@ def _normalize_user_key_one(key, shape, pos):
         # over-long tuples fall through to index_combo_all's clearer length error
         return key
 
+    # The `type(x) is not int` guards keep the plain-int path free of a function call: this runs on every selection.
     if isinstance(key, slice):
+        if key.step is not None:
+            _check_step(key.step, pos)
         dim = shape[pos]
         start = key.start
         stop = key.stop
-        if isinstance(start, int):
+        if start is not None:
+            if type(start) is not int:
+                start = _as_index(start, pos, 'slice start')
             if start < 0:
                 start += dim
             start = min(max(start, 0), dim)
-        if isinstance(stop, int):
+        if stop is not None:
+            if type(stop) is not int:
+                stop = _as_index(stop, pos, 'slice stop')
             if stop < 0:
                 stop += dim
             stop = min(max(stop, 0), dim)
-            if isinstance(start, int):
+            if start is not None:
                 stop = max(stop, start)
-        return slice(start, stop, key.step)
+        return slice(start, stop)
 
-    if isinstance(key, int):
-        dim = shape[pos]
-        key0 = key + dim if key < 0 else key
-        if key0 < 0 or key0 >= dim:
-            raise IndexError(f'index {key} is out of bounds for axis {pos} with size {dim}')
-        return key0
+    if key is None:
+        return key
 
-    return key
+    if type(key) is not int:
+        key = _as_index(key, pos, 'index')
+    dim = shape[pos]
+    key0 = key + dim if key < 0 else key
+    if key0 < 0 or key0 >= dim:
+        raise IndexError(f'index {key} is out of bounds for axis {pos} with size {dim}')
+    return key0
 
 
 def normalize_user_key(key, shape):
@@ -232,17 +280,26 @@ def slice_slice(key, coord_origins, var_shape, pos):
     """
 
     """
+    # Every path meets here, normalized or not: a bound that is not an integer, or a step other than 1,
+    # raises instead of being read as "no bound" (which selected the whole axis).
+    if key.step is not None:
+        _check_step(key.step, pos)
+
     start = key.start
-    if isinstance(start, int):
+    if start is None:
+        start = coord_origins[pos]
+    elif type(start) is int:
         start = start + coord_origins[pos]
     else:
-        start = coord_origins[pos]
+        start = _as_index(start, pos, 'slice start') + coord_origins[pos]
 
     stop = key.stop
-    if isinstance(stop, int):
+    if stop is None:
+        stop = var_shape[pos] + coord_origins[pos]
+    elif type(stop) is int:
         stop = stop + coord_origins[pos]
     else:
-        stop = var_shape[pos] + coord_origins[pos]
+        stop = _as_index(stop, pos, 'slice stop') + coord_origins[pos]
 
     # slices = [slice(co, cs) for co, cs in zip(coord_origins, coord_sizes)]
 
@@ -275,12 +332,13 @@ def index_combo_one(key, coord_origins, var_shape, pos):
     """
     if isinstance(key, slice):
         slice1 = slice_slice(key, coord_origins, var_shape, pos)
-    elif isinstance(key, int):
+    elif type(key) is int:
         slice1 = slice_int(key, coord_origins, var_shape, pos)
     elif key is None:
         slice1 = slice_none(coord_origins, var_shape, pos)
     else:
-        raise TypeError('key must be an int, slice of ints, or None.')
+        # As in slice_slice: a scalar of any other integer type works; anything else (a boolean too) raises.
+        slice1 = slice_int(_as_index(key, pos, 'index'), coord_origins, var_shape, pos)
 
     return slice1
 
@@ -289,7 +347,7 @@ def index_combo_all(key, coord_origins, var_shape):
     """
 
     """
-    if isinstance(key, int):
+    if type(key) is int:
         slices = [slice(co, cs) for co, cs in zip(coord_origins, var_shape)]
         slices[0] = slice_int(key, coord_origins, var_shape, 0)
     elif isinstance(key, slice):
@@ -307,7 +365,9 @@ def index_combo_all(key, coord_origins, var_shape):
             slices = tuple(index_combo_one(key1, coord_origins, var_shape, pos) for pos, key1 in enumerate(key))
 
     else:
-        raise TypeError('key must be an int, slice of ints, or None.')
+        # As in index_combo_one: a scalar of any other integer type works; anything else (a boolean too) raises.
+        slices = [slice(co, cs) for co, cs in zip(coord_origins, var_shape)]
+        slices[0] = slice_int(_as_index(key, 0, 'index'), coord_origins, var_shape, 0)
 
     return tuple(slices)
 
